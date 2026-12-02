@@ -780,20 +780,17 @@ async function revisarSoporte() {
   let ok = false;
   try { ok = !!(navigator.xr && await navigator.xr.isSessionSupported('immersive-ar')); } catch (_) { ok = false; }
   const est = $('#estado-ar'), b = $('#b-entrar');
+  TA.ar = ok;
   if (ok) { b.disabled = false; est.textContent = 'Listo: este teléfono tiene realidad aumentada.'; }
-  else {
-    b.disabled = true;
-    const android = /Android/i.test(navigator.userAgent), chrome = /Chrome\//.test(navigator.userAgent) && !/EdgA|SamsungBrowser|OPR/i.test(navigator.userAgent);
-    est.replaceChildren();
-    if (android && !chrome) {
-      est.append('Este navegador no tiene realidad aumentada. ');
-      const a = document.createElement('a'); a.href = 'intent://' + location.host + location.pathname + '#Intent;scheme=https;package=com.android.chrome;end';
-      a.textContent = 'Abrir en Chrome'; a.style.color = 'var(--acento)'; est.append(a);
-    } else est.textContent = android ? 'Falta «Google Play Services para RA» (ARCore) en el teléfono, o la cámara está bloqueada.' : 'Aquí no hay realidad aumentada: ábrela en tu Samsung con Chrome. Puedes probar sin cámara.';
-  }
-  TA.estado = 'listo'; TA.ar = ok;
+  else if (/Android/i.test(navigator.userAgent)) {
+    // Dentro de otra app (GitHub, Claude, WhatsApp…) el navegador interno no deja usar la cámara en 3D: un toque y pasa a Chrome
+    b.disabled = false; b.textContent = 'Abrir en Chrome';
+    est.textContent = 'Estás dentro de otra app y aquí la cámara 3D no funciona. Este botón te lleva a Chrome con la misma página.';
+  } else { b.disabled = true; est.textContent = 'Aquí no hay realidad aumentada: ábrela en tu Samsung con Chrome. Puedes probar sin cámara.'; }
+  TA.estado = 'listo';
 }
 async function entrar() {
+  if (!TA.ar) { location.href = 'intent://' + location.host + location.pathname + '#Intent;scheme=https;package=com.android.chrome;end'; return; }
   $('#capa').hidden = false;
   try {
     const s = await navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['local'], optionalFeatures: ['hit-test', 'dom-overlay'], domOverlay: { root: $('#capa') } });

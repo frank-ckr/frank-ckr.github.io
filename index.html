@@ -1,0 +1,889 @@
+<!doctype html>
+<html lang="es"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Taller de Aire en vivo</title>
+<meta name="description" content="Dibuja en 3D con el S Pen sobre tu espacio real, a través de la cámara del teléfono.">
+<meta name="theme-color" content="#0b0d22">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,500;1,600&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700&display=swap">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js"}}</script>
+<style>
+/* Diseño: la cámara llena la pantalla; los controles flotan en vidrio ahumado arriba y abajo, dejando libre el centro.
+   Mismo lenguaje del Taller de Aire: noche de Atacama, acento atardecer. */
+:root{
+  --noche:#0b0d22; --tinta-ui:#efe8f6; --tenue:rgba(239,232,246,.7); --vidrio:rgba(18,16,44,.5); --vidrio-fuerte:rgba(16,14,40,.82);
+  --acento:#ffb27a; --acento-suave:rgba(255,178,122,.22); --frio:#a9b8ff;
+  --f-marca:'Cormorant Garamond',Georgia,serif; --f-ui:'Nunito Sans',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--noche);color:var(--tinta-ui);font-family:var(--f-ui);overflow:hidden;overscroll-behavior:none;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+#lienzo{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.vidrio{background:linear-gradient(180deg,rgba(255,255,255,.1),rgba(255,255,255,0) 60%),var(--vidrio);-webkit-backdrop-filter:blur(16px) saturate(150%);backdrop-filter:blur(16px) saturate(150%);box-shadow:0 12px 40px rgba(3,2,16,.4)}
+
+/* Portada */
+#portada{position:fixed;inset:0;display:grid;place-items:center;padding:24px max(20px,env(safe-area-inset-right)) 24px max(20px,env(safe-area-inset-left));
+  background:radial-gradient(120% 80% at 50% 100%,#3a2540 0%,#151534 48%,#0b0d22 100%);z-index:5}
+#portada .caja{max-width:380px;display:grid;gap:16px;text-align:center}
+#portada h1{margin:0;font-family:var(--f-marca);font-style:italic;font-weight:500;font-size:40px;line-height:1.05;text-shadow:0 0 22px rgba(169,184,255,.35)}
+#portada p{margin:0;color:var(--tenue);line-height:1.55;font-size:15px}
+#portada .pasos{list-style:none;margin:4px 0;padding:0;display:grid;gap:8px;text-align:left;font-size:14px;color:var(--tenue)}
+#portada .pasos b{color:var(--tinta-ui)}
+.boton{padding:13px 20px;border-radius:999px;font-weight:700;font-size:15px;background:rgba(255,255,255,.09)}
+.boton.principal{background:var(--acento);color:#2a1408;box-shadow:0 0 28px rgba(255,178,122,.5);font-size:16px;padding:15px 24px}
+.boton:disabled{opacity:.4}
+#estado-ar{font-size:13px;color:var(--frio);min-height:1.4em}
+
+/* Capa sobre la cámara (dom-overlay) */
+#capa{position:fixed;inset:0;pointer-events:none}
+#capa > *{pointer-events:auto}
+#zona{position:absolute;inset:0;touch-action:none}
+.arriba{position:absolute;top:calc(env(safe-area-inset-top,0px) + 10px);left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));
+  display:flex;justify-content:space-between;align-items:flex-start;gap:8px;pointer-events:none}
+.arriba > *{pointer-events:auto}
+.pildora{display:flex;align-items:center;gap:6px;padding:5px;border-radius:999px}
+.opcion{padding:9px 14px;border-radius:999px;font-size:13.5px;font-weight:700;color:var(--tenue);transition:background .18s,color .18s}
+.opcion[aria-pressed="true"]{background:var(--acento-suave);color:#fff;box-shadow:0 0 18px rgba(255,178,122,.35)}
+.redondo{width:44px;height:44px;border-radius:50%;display:grid;place-items:center}
+.redondo svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.abajo{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 12px);display:grid;gap:8px;justify-items:center;width:min(420px,calc(100% - 20px))}
+.fila-colores{display:flex;gap:7px;padding:7px 10px;border-radius:999px}
+.gota{width:28px;height:28px;border-radius:50%;background:var(--c);box-shadow:inset 0 -3px 6px rgba(0,0,0,.28);transition:transform .18s,box-shadow .18s}
+.gota[aria-pressed="true"]{transform:scale(1.15);box-shadow:0 0 14px var(--c),0 0 0 2px rgba(255,255,255,.9)}
+.arco{background:conic-gradient(from 200deg,#ff6f91,#ffb27a,#f2c14e,#c6d65a,#2ec4b6,#3f6fd8,#9b7bff,#ff6f91)}
+.fila-herr{display:flex;align-items:center;gap:4px;padding:5px;border-radius:999px}
+.herr{height:44px;padding:0 14px;border-radius:999px;display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px}
+.herr small{font-size:11px;font-weight:700;color:var(--tenue);letter-spacing:.06em}
+.sep{width:1px;height:24px;background:linear-gradient(transparent,rgba(255,255,255,.22),transparent)}
+#distancia{position:absolute;right:max(12px,env(safe-area-inset-right));top:50%;transform:translateY(-50%);display:grid;justify-items:center;gap:6px;padding:10px 6px;border-radius:24px}
+#distancia input{writing-mode:vertical-lr;direction:rtl;width:30px;height:160px;accent-color:var(--acento)}
+#distancia span{font-size:11px;font-weight:700;color:var(--tenue);text-align:center;line-height:1.3}
+.aviso{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 70px);transform:translateX(-50%) translateY(-6px);max-width:calc(100% - 40px);padding:9px 16px;border-radius:999px;
+  background:var(--vidrio-fuerte);font-size:13.5px;font-weight:600;text-align:center;opacity:0;transition:opacity .3s,transform .3s;pointer-events:none}
+.aviso.ver{opacity:1;transform:translateX(-50%)}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*{transition-duration:.01ms!important;animation-duration:.01ms!important}}
+</style>
+</head><body>
+<canvas id="lienzo"></canvas>
+
+<section id="portada">
+  <div class="caja">
+    <h1>Taller de Aire<br>en vivo</h1>
+    <p>Dibuja en 3D sobre tu espacio real. La cámara del teléfono mide la sala o el terreno, y los trazos se quedan quietos donde los dejas mientras caminas a su alrededor.</p>
+    <ul class="pasos">
+      <li><b>En el aire:</b> el trazo queda flotando a la distancia que elijas.</li>
+      <li><b>Sobre superficies:</b> apunta el círculo al piso, la mesa o un muro y dibuja encima.</li>
+      <li><b>El S Pen</b> dibuja con presión; la página usa la cámara solo mientras estás dentro.</li>
+    </ul>
+    <button class="boton principal" id="b-entrar" disabled>Entrar a tu espacio</button>
+    <button class="boton" id="b-prueba">Probar sin cámara</button>
+    <div id="estado-ar">Revisando si este teléfono tiene realidad aumentada…</div>
+  </div>
+</section>
+
+<div id="capa" hidden>
+  <div id="zona" aria-label="Dibuja aquí con el S Pen o el dedo"></div>
+  <div class="arriba">
+    <div class="pildora vidrio" role="group" aria-label="Dónde cae el trazo">
+      <button class="opcion" id="m-aire" aria-pressed="true">En el aire</button>
+      <button class="opcion" id="m-superficie" aria-pressed="false">Sobre superficies</button>
+    </div>
+    <button class="redondo vidrio" id="b-salir" aria-label="Salir">
+      <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div id="distancia" class="vidrio">
+    <span>LEJOS</span>
+    <input type="range" id="r-distancia" min="15" max="300" value="60" aria-label="Distancia del trazo">
+    <span>CERCA</span>
+    <span id="t-distancia">0,6 m</span>
+  </div>
+  <div class="abajo">
+    <div class="fila-colores vidrio" id="colores" role="group" aria-label="Colores"></div>
+    <div class="fila-herr vidrio">
+      <button class="herr" id="b-pincel" aria-label="Cambiar pincel"><span id="t-pincel">Tinta</span><small>PINCEL</small></button>
+      <span class="sep"></span>
+      <button class="herr" id="b-grosor" aria-label="Cambiar grosor"><span id="t-grosor">Medio</span></button>
+      <span class="sep"></span>
+      <button class="redondo" id="b-deshacer" aria-label="Deshacer"><svg viewBox="0 0 24 24"><path d="M9 6.5 4.5 11 9 15.5"/><path d="M4.5 11h9.5a5 5 0 0 1 0 10H11"/></svg></button>
+      <button class="redondo" id="b-guardar" aria-label="Guardar el dibujo en un archivo"><svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg></button>
+      <button class="redondo" id="b-borrar" aria-label="Borrar todo"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 4h4M7 7l1 12.5h8L17 7"/></svg></button>
+    </div>
+  </div>
+  <div class="aviso" id="aviso" role="status" aria-live="polite"></div>
+</div>
+<script type="module">
+import * as THREE from 'three';
+
+/* ───────────── Núcleo en vivo: motor con realidad aumentada (WebXR + ARCore), luz neutra y bucle ───────────── */
+const TA = window.__taller = window.__taller || {};
+TA.estado = 'cargando'; TA.errores = TA.errores || [];
+const anotarError = (m) => { if (TA.errores.length < 40) TA.errores.push(String(m).slice(0, 300)); };
+window.addEventListener('error', (e) => anotarError(e.message || e));
+window.addEventListener('unhandledrejection', (e) => { const r = e.reason; anotarError('promesa: ' + ((r && (r.message || r.code)) || r)); });
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => [...document.querySelectorAll(s)];
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const lerp = (a, b, t) => a + (b - a) * t;
+const reducido = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const canvas = $('#lienzo');
+const U_T = { value: 0 };
+
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+renderer.setClearColor(0x000000, 0);
+renderer.xr.enabled = true;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(62, 1, 0.01, 200);
+camera.position.set(0, 1.5, 0.6);
+camera.lookAt(0, 1.25, -1);
+
+/* Luz de día neutra: en la realidad aumentada los trazos conviven con la luz de tu sala */
+const DIR_LUNA = new THREE.Vector3(0.6, 2.2, 1.2).normalize();
+const hemi = new THREE.HemisphereLight(0xffffff, 0x7a726a, 1.7);
+const luna = new THREE.DirectionalLight(0xffffff, 1.5);
+luna.position.copy(DIR_LUNA).multiplyScalar(5);
+scene.add(hemi, luna, luna.target);
+(function ambiente() {
+  try {
+    const pm = new THREE.PMREMGenerator(renderer), esc = new THREE.Scene();
+    esc.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+      fragmentShader: 'varying vec3 vD; void main(){ vec3 d = normalize(vD); vec3 c = mix(vec3(0.42,0.40,0.38), vec3(0.85,0.88,0.95), smoothstep(-0.2,0.7,d.y)); c += vec3(1.6)*pow(max(dot(d, normalize(vec3(0.6,2.2,1.2))),0.0), 40.0); gl_FragColor = vec4(c,1.0); }',
+    })));
+    scene.environment = pm.fromScene(esc, 0.03).texture; pm.dispose();
+  } catch (e) { anotarError('ambiente: ' + e.message); }
+})();
+
+/* Lo que el motor de trazos espera del núcleo */
+const tareas = new Set(), fijas = new Set();
+let hayTitileo = () => false;
+function pedir() { }
+function marcarSombras() { }
+function render() { renderer.render(scene, camera); }
+
+/* Escena de prueba (sin cámara): fondo suave y una grilla de piso, para dibujar desde el computador */
+const prueba = new THREE.Group();
+const grilla = new THREE.GridHelper(6, 30, 0x8d8aa8, 0x3a3858); grilla.material.transparent = true; grilla.material.opacity = 0.45;
+prueba.add(grilla);
+function modoPrueba(si) {
+  prueba.visible = si;
+  scene.background = si ? new THREE.Color(0x17162f) : null;
+}
+scene.add(prueba);
+modoPrueba(false);
+
+let ultimo = 0;
+renderer.setAnimationLoop((t, frame) => {
+  const dt = ultimo ? Math.min(0.05, (t - ultimo) / 1000) : 1 / 60;
+  ultimo = t; U_T.value = t / 1000;
+  for (const f of fijas) { try { f(dt, t, frame); } catch (e) { anotarError('fija: ' + e.message); } }
+  for (const f of [...tareas]) { let r = false; try { r = f(dt, t); } catch (e) { anotarError('tarea: ' + e.message); } if (!r) tareas.delete(f); }
+  render();
+  TA.cuadros = (TA.cuadros || 0) + 1;
+});
+function ajustarTam() {
+  if (renderer.xr.isPresenting) return;
+  renderer.setSize(window.innerWidth, window.innerHeight, false);
+  camera.aspect = window.innerWidth / Math.max(1, window.innerHeight); camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', ajustarTam);
+ajustarTam();
+
+
+/* ───────────── Trazos: paleta, pinceles, geometría con presión, simetría, animaciones y empaquetado ───────────── */
+const COLORES = [
+  { id: 'sal', nombre: 'Sal', hex: '#f3efe6' },
+  { id: 'atardecer', nombre: 'Atardecer', hex: '#ff8a3d' },
+  { id: 'cobre', nombre: 'Cobre', hex: '#c9693a' },
+  { id: 'oro', nombre: 'Oro', hex: '#f2c14e' },
+  { id: 'flamenco', nombre: 'Flamenco', hex: '#ff6f91' },
+  { id: 'liquen', nombre: 'Liquen', hex: '#c6d65a' },
+  { id: 'laguna', nombre: 'Laguna', hex: '#2ec4b6' },
+  { id: 'lapis', nombre: 'Lapislázuli', hex: '#3f6fd8' },
+  { id: 'violeta', nombre: 'Violeta', hex: '#8b6cf0' },
+  { id: 'arco', nombre: 'Arcoíris', hex: null },
+];
+const PINCELES = {                               // en el orden del estuche
+  lapiz: { nombre: 'Lápiz', corto: 'Lápiz', partes: ['grafito'] },
+  tinta: { nombre: 'Tinta', corto: 'Tinta', partes: ['tubo'] },
+  marcador: { nombre: 'Marcador', corto: 'Marcador', partes: ['plumon'] },
+  cinta: { nombre: 'Cinta', corto: 'Cinta', partes: ['cinta'] },
+  neon: { nombre: 'Neón', corto: 'Neón', partes: ['nucleo', 'halo'] },
+  polvo: { nombre: 'Polvo de estrellas', corto: 'Estrellas', partes: ['polvo'] },
+};
+
+const finSombra = `
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>`;
+const MAT = {
+  tubo: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.0, envMapIntensity: 1.0 }),
+  grafito: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0.0, envMapIntensity: 0.35 }),
+  plumon: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0.0, envMapIntensity: 0.4, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide }),
+  cinta: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.08, side: THREE.DoubleSide, envMapIntensity: 1.15 }),
+  nucleo: new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
+  halo: new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexColors: true,
+    uniforms: { uAlfa: { value: 1 } },
+    vertexShader: `varying vec3 vN; varying vec3 vV; varying vec3 vC;
+      void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); vC = color; gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform float uAlfa; varying vec3 vN; varying vec3 vV; varying vec3 vC;
+      void main(){ float f = abs(dot(normalize(vN), normalize(vV))); float a = (pow(f, 2.0) * 0.75 + pow(f, 8.0) * 0.6) * uAlfa; gl_FragColor = vec4(vC, a); ${finSombra} }`,
+  }),
+  polvo: new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexColors: true,
+    uniforms: { uT: U_T, uEscala: { value: 800 }, uAlfa: { value: 1 } },
+    vertexShader: `attribute float tam; attribute float fase; uniform float uT; uniform float uEscala; varying vec3 vC; varying float vA;
+      void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); gl_Position = projectionMatrix * mv;
+        vA = 0.55 + 0.45*sin(uT*(1.2 + fract(fase*7.13)*2.4) + fase*6.2831); vC = color;
+        gl_PointSize = clamp(tam * uEscala / max(-mv.z, 0.05), 1.5, 160.0); }`,
+    fragmentShader: `uniform float uAlfa; varying vec3 vC; varying float vA;
+      void main(){ vec2 q = gl_PointCoord*2.0 - 1.0; float r2 = dot(q,q); if (r2 > 1.0) discard;
+        float a = (exp(-r2*4.0) * 0.9 + exp(-r2*30.0)) * vA * uAlfa;
+        gl_FragColor = vec4(mix(vC, vec3(1.0), exp(-r2*26.0)*0.85), a); ${finSombra} }`,
+  }),
+};
+MAT.cinta.shadowSide = THREE.DoubleSide;
+MAT.plumon.shadowSide = THREE.DoubleSide;
+
+const capaTrazos = new THREE.Group();
+scene.add(capaTrazos);
+const dibujo = { id: null, nombre: '', creado: 0, ejemplo: false, trazos: [] };
+let cuentaPolvo = 0;
+hayTitileo = () => cuentaPolvo > 0;
+let sigId = 1;
+
+/* utilidades */
+function azar(sem) { let a = sem >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const _col = new THREE.Color(), _blanco = new THREE.Color(1, 1, 1);
+function colorEn(t, f, out) {
+  if (t.color === 'arco') return out.setHSL((t.h0 + f * 0.85) % 1, 0.82, 0.6, THREE.SRGBColorSpace);
+  return out.set(t.color);
+}
+function perpendicular(n) {
+  const v = Math.abs(n.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+  return v.cross(n).normalize();
+}
+
+/* Curva suave: Catmull-Rom sobre los puntos del lápiz, radio por presión, puntas ahusadas, marcos sin torsión */
+function curvaDe(t) {
+  const a = t.pts, m = a.length >> 2;
+  if (!m) return null;
+  const base = t.tam;
+  const parejo = t.pincel === 'marcador';           // el marcador no cambia de ancho ni se ahúsa
+  const rf = parejo ? () => base : (p) => base * (0.18 + 0.82 * Math.pow(clamp(p, 0, 1), 0.8));
+  const X = [], Y = [], Z = [], R = [];
+  if (m === 1) {
+    const u = perpendicular(t.n), d = rf(a[3]) * 0.3;
+    X.push(a[0] - u.x * d, a[0] + u.x * d); Y.push(a[1] - u.y * d, a[1] + u.y * d); Z.push(a[2] - u.z * d, a[2] + u.z * d); R.push(rf(a[3]), rf(a[3]));
+  } else {
+    for (let i = 0; i < m - 1; i++) {
+      const i0 = Math.max(0, i - 1) * 4, i1 = i * 4, i2 = (i + 1) * 4, i3 = Math.min(m - 1, i + 2) * 4;
+      const largo = Math.hypot(a[i2] - a[i1], a[i2 + 1] - a[i1 + 1], a[i2 + 2] - a[i1 + 2]);
+      const k = clamp(Math.ceil(largo / (base * 0.8)), 1, 4);
+      for (let s = 0; s < k; s++) {
+        const u = s / k, u2 = u * u, u3 = u2 * u;
+        for (let c = 0; c < 3; c++) {
+          const p0 = a[i0 + c], p1 = a[i1 + c], p2 = a[i2 + c], p3 = a[i3 + c];
+          const v = 0.5 * (2 * p1 + (p2 - p0) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u2 + (3 * p1 - p0 - 3 * p2 + p3) * u3);
+          (c === 0 ? X : c === 1 ? Y : Z).push(v);
+        }
+        R.push(rf(lerp(a[i1 + 3], a[i2 + 3], u)));
+      }
+    }
+    const l = (m - 1) * 4; X.push(a[l]); Y.push(a[l + 1]); Z.push(a[l + 2]); R.push(rf(a[l + 3]));
+  }
+  // sin puntos repetidos
+  let n = 1;
+  for (let i = 1; i < X.length; i++) {
+    if (Math.hypot(X[i] - X[n - 1], Y[i] - Y[n - 1], Z[i] - Z[n - 1]) > 1e-6) { X[n] = X[i]; Y[n] = Y[i]; Z[n] = Z[i]; R[n] = R[i]; n++; }
+  }
+  if (n < 2) { const u = perpendicular(t.n), d = Math.max(R[0], 1e-4) * 0.3; X[1] = X[0] + u.x * d; Y[1] = Y[0] + u.y * d; Z[1] = Z[0] + u.z * d; R[1] = R[0]; n = 2; }
+  const S = new Float32Array(n);
+  for (let i = 1; i < n; i++) S[i] = S[i - 1] + Math.hypot(X[i] - X[i - 1], Y[i] - Y[i - 1], Z[i] - Z[i - 1]);
+  const L = S[n - 1];
+  if (!parejo && L > base * 1.5) {
+    const Lt = Math.min(base * 2.4, L * 0.3);
+    for (let i = 0; i < n; i++) { const e = Math.min(S[i], L - S[i]) / Lt; if (e < 1) { const s = e * e * (3 - 2 * e); R[i] *= 0.3 + 0.7 * s; } }
+  }
+  const T = new Float32Array(n * 3), N = new Float32Array(n * 3), B = new Float32Array(n * 3);
+  const tv = new THREE.Vector3(), nv = new THREE.Vector3(), bv = new THREE.Vector3(), pn = t.n;
+  for (let i = 0; i < n; i++) {
+    const i0 = Math.max(0, i - 1), i1 = Math.min(n - 1, i + 1);
+    tv.set(X[i1] - X[i0], Y[i1] - Y[i0], Z[i1] - Z[i0]);
+    if (tv.lengthSq() < 1e-14) tv.set(T[(i - 1) * 3] || 1, T[(i - 1) * 3 + 1] || 0, T[(i - 1) * 3 + 2] || 0);
+    tv.normalize();
+    if (i === 0) nv.crossVectors(tv, pn); else { nv.set(N[(i - 1) * 3], N[(i - 1) * 3 + 1], N[(i - 1) * 3 + 2]); nv.addScaledVector(tv, -nv.dot(tv)); }
+    if (nv.lengthSq() < 1e-8) { nv.crossVectors(tv, Math.abs(tv.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0)); }
+    nv.normalize(); bv.crossVectors(tv, nv);
+    T[i * 3] = tv.x; T[i * 3 + 1] = tv.y; T[i * 3 + 2] = tv.z;
+    N[i * 3] = nv.x; N[i * 3 + 1] = nv.y; N[i * 3 + 2] = nv.z;
+    B[i * 3] = bv.x; B[i * 3 + 1] = bv.y; B[i * 3 + 2] = bv.z;
+  }
+  return { n, X, Y, Z, R, S, L, T, N, B };
+}
+
+/* Geometría que crece sin pedir memoria nueva en cada cuadro */
+function prepararGeo(parte, nv, ni, conNormal, esPolvo) {
+  if (!parte.geo || nv > parte.cv || ni > parte.ci) {
+    const cv = Math.max(256, Math.ceil(nv * 1.6)), ci = ni ? Math.max(768, Math.ceil(ni * 1.6)) : 0;
+    const g = new THREE.BufferGeometry();
+    const dyn = (arr, k) => new THREE.BufferAttribute(arr, k).setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('position', dyn(new Float32Array(cv * 3), 3));
+    if (conNormal) g.setAttribute('normal', dyn(new Float32Array(cv * 3), 3));
+    g.setAttribute('color', dyn(new Float32Array(cv * 3), 3));
+    if (esPolvo) { g.setAttribute('tam', dyn(new Float32Array(cv), 1)); g.setAttribute('fase', dyn(new Float32Array(cv), 1)); }
+    if (ci) g.setIndex(dyn(new Uint32Array(ci), 1));
+    g.boundingSphere = new THREE.Sphere();
+    if (parte.geo) parte.geo.dispose();
+    parte.geo = g; parte.cv = cv; parte.ci = ci;
+    for (const m of parte.mallas) m.geometry = g;
+  }
+  return parte.geo;
+}
+function cerrarGeo(g, nv, cuenta, caja) {
+  for (const k in g.attributes) { const at = g.attributes[k]; at.clearUpdateRanges(); at.addUpdateRange(0, nv * at.itemSize); at.needsUpdate = true; }
+  if (g.index) { g.index.clearUpdateRanges(); g.index.addUpdateRange(0, cuenta); g.index.needsUpdate = true; }
+  g.setDrawRange(0, cuenta);
+  g.userData.total = cuenta;
+  caja.getBoundingSphere(g.boundingSphere);
+  if (!g.boundingBox) g.boundingBox = new THREE.Box3();
+  g.boundingBox.copy(caja);
+}
+
+const SEG = { tubo: 10, nucleo: 6, halo: 8 };
+const _cajaTmp = new THREE.Box3(), _p = new THREE.Vector3();
+function escribirTubo(parte, C, t, seg, kr, tono) {
+  const n = C.n, CAP = 3, anillos = n + CAP * 2;
+  const nv = anillos * seg + 2, ni = (anillos - 1) * seg * 6 + seg * 6;
+  const g = prepararGeo(parte, nv, ni, true, false);
+  const P = g.attributes.position.array, No = g.attributes.normal.array, Co = g.attributes.color.array, I = g.index.array;
+  const caja = _cajaTmp.makeEmpty();
+  const cs = [], sn = [];
+  for (let j = 0; j < seg; j++) { const ang = (j / seg) * Math.PI * 2; cs.push(Math.cos(ang)); sn.push(Math.sin(ang)); }
+  let v = 0;
+  const anillo = (i, rEsc, desp, cphi, sphi, signo, f) => {
+    const x = C.X[i], y = C.Y[i], z = C.Z[i], r = C.R[i] * kr;
+    const tx = C.T[i * 3], ty = C.T[i * 3 + 1], tz = C.T[i * 3 + 2];
+    const nx = C.N[i * 3], ny = C.N[i * 3 + 1], nz = C.N[i * 3 + 2], bx = C.B[i * 3], by = C.B[i * 3 + 1], bz = C.B[i * 3 + 2];
+    tono(f, _col);
+    const ox = x + tx * desp * r, oy = y + ty * desp * r, oz = z + tz * desp * r;
+    for (let j = 0; j < seg; j++) {
+      const dx = cs[j] * nx + sn[j] * bx, dy = cs[j] * ny + sn[j] * by, dz = cs[j] * nz + sn[j] * bz;
+      const k = v * 3;
+      P[k] = ox + dx * r * rEsc; P[k + 1] = oy + dy * r * rEsc; P[k + 2] = oz + dz * r * rEsc;
+      No[k] = dx * cphi + tx * sphi * signo; No[k + 1] = dy * cphi + ty * sphi * signo; No[k + 2] = dz * cphi + tz * sphi * signo;
+      Co[k] = _col.r; Co[k + 1] = _col.g; Co[k + 2] = _col.b;
+      caja.expandByPoint(_p.set(P[k], P[k + 1], P[k + 2]));
+      v++;
+    }
+  };
+  for (let c = CAP; c >= 1; c--) { const phi = (c / (CAP + 1)) * Math.PI / 2; anillo(0, Math.cos(phi), -Math.sin(phi), Math.cos(phi), Math.sin(phi), -1, 0); }
+  for (let i = 0; i < n; i++) anillo(i, 1, 0, 1, 0, 1, C.L > 0 ? C.S[i] / C.L : 0);
+  for (let c = 1; c <= CAP; c++) { const phi = (c / (CAP + 1)) * Math.PI / 2; anillo(n - 1, Math.cos(phi), Math.sin(phi), Math.cos(phi), Math.sin(phi), 1, 1); }
+  const punta = (i, signo, f) => {
+    const r = C.R[i] * kr, k = v * 3, tx = C.T[i * 3], ty = C.T[i * 3 + 1], tz = C.T[i * 3 + 2];
+    P[k] = C.X[i] + tx * r * signo; P[k + 1] = C.Y[i] + ty * r * signo; P[k + 2] = C.Z[i] + tz * r * signo;
+    No[k] = tx * signo; No[k + 1] = ty * signo; No[k + 2] = tz * signo;
+    tono(f, _col); Co[k] = _col.r; Co[k + 1] = _col.g; Co[k + 2] = _col.b; v++;
+  };
+  const pIni = v; punta(0, -1, 0);
+  const pFin = v; punta(n - 1, 1, 1);
+  let q = 0;
+  for (let j = 0; j < seg; j++) { const j1 = (j + 1) % seg; I[q++] = pIni; I[q++] = j1; I[q++] = j; }
+  for (let a = 0; a < anillos - 1; a++) {
+    const b0 = a * seg, b1 = (a + 1) * seg;
+    for (let j = 0; j < seg; j++) {
+      const j1 = (j + 1) % seg;
+      I[q++] = b0 + j; I[q++] = b0 + j1; I[q++] = b1 + j;
+      I[q++] = b0 + j1; I[q++] = b1 + j1; I[q++] = b1 + j;
+    }
+  }
+  const ult = (anillos - 1) * seg;
+  for (let j = 0; j < seg; j++) { const j1 = (j + 1) % seg; I[q++] = pFin; I[q++] = ult + j; I[q++] = ult + j1; }
+  cerrarGeo(g, v, q, caja);
+}
+function escribirCinta(parte, C, t, tono) {
+  const n = C.n, nv = n * 2, ni = (n - 1) * 6;
+  const g = prepararGeo(parte, nv, ni, true, false);
+  const P = g.attributes.position.array, No = g.attributes.normal.array, Co = g.attributes.color.array, I = g.index.array;
+  const caja = _cajaTmp.makeEmpty(), pn = t.n, w = new THREE.Vector3(), tv = new THREE.Vector3(), prev = new THREE.Vector3(1, 0, 0);
+  for (let i = 0; i < n; i++) {
+    tv.set(C.T[i * 3], C.T[i * 3 + 1], C.T[i * 3 + 2]);
+    w.crossVectors(tv, pn);
+    if (w.lengthSq() < 1e-8) w.copy(prev); else w.normalize();
+    prev.copy(w);
+    const r = C.R[i] * 1.9;
+    tono(C.L > 0 ? C.S[i] / C.L : 0, _col);
+    for (let s = 0; s < 2; s++) {
+      const k = (i * 2 + s) * 3, sg = s ? 1 : -1;
+      P[k] = C.X[i] + w.x * r * sg; P[k + 1] = C.Y[i] + w.y * r * sg; P[k + 2] = C.Z[i] + w.z * r * sg;
+      No[k] = pn.x; No[k + 1] = pn.y; No[k + 2] = pn.z;
+      Co[k] = _col.r; Co[k + 1] = _col.g; Co[k + 2] = _col.b;
+      caja.expandByPoint(_p.set(P[k], P[k + 1], P[k + 2]));
+    }
+  }
+  let q = 0;
+  for (let i = 0; i < n - 1; i++) { const l0 = i * 2, r0 = l0 + 1, l1 = l0 + 2, r1 = l0 + 3; I[q++] = l0; I[q++] = r0; I[q++] = l1; I[q++] = r0; I[q++] = r1; I[q++] = l1; }
+  cerrarGeo(g, nv, q, caja);
+}
+function escribirPolvo(parte, C, t, tono) {
+  const paso = Math.max(t.tam * 0.42, 0.0015), cuenta = Math.max(1, Math.floor(C.L / paso) + 1), POR = 2;
+  const nv = cuenta * POR;
+  const g = prepararGeo(parte, nv, 0, false, true);
+  const P = g.attributes.position.array, Co = g.attributes.color.array, Ta = g.attributes.tam.array, Fa = g.attributes.fase.array;
+  const caja = _cajaTmp.makeEmpty();
+  let i = 0, v = 0;
+  for (let b = 0; b < cuenta; b++) {
+    const s = b * paso;
+    while (i < C.n - 2 && C.S[i + 1] < s) i++;
+    const seg = Math.max(1e-9, C.S[i + 1] - C.S[i]), u = clamp((s - C.S[i]) / seg, 0, 1);
+    const x = lerp(C.X[i], C.X[i + 1], u), y = lerp(C.Y[i], C.Y[i + 1], u), z = lerp(C.Z[i], C.Z[i + 1], u), r = lerp(C.R[i], C.R[i + 1], u);
+    for (let qq = 0; qq < POR; qq++) {
+      const az = azar((t.semilla * 2654435761 + b * 97 + qq * 31337) >>> 0);
+      const th = az() * Math.PI * 2, cz = az() * 2 - 1, sz = Math.sqrt(1 - cz * cz), rad = r * 2.3 * Math.cbrt(az());
+      const k = v * 3;
+      P[k] = x + Math.cos(th) * sz * rad; P[k + 1] = y + Math.sin(th) * sz * rad; P[k + 2] = z + cz * rad;
+      const grande = az();
+      Ta[v] = r * (1.1 + 4.2 * grande * grande * grande);
+      Fa[v] = az();
+      tono(C.L > 0 ? s / C.L : 0, _col);
+      const brillo = 0.75 + 0.6 * az();
+      if (az() > 0.86) _col.lerp(_blanco, 0.55);
+      Co[k] = _col.r * brillo; Co[k + 1] = _col.g * brillo; Co[k + 2] = _col.b * brillo;
+      caja.expandByPoint(_p.set(P[k], P[k + 1], P[k + 2]));
+      v++;
+    }
+  }
+  cerrarGeo(g, v, v, caja);
+}
+
+/* Construye o actualiza todas las partes de un trazo */
+function construir(t) {
+  const C = curvaDe(t);
+  if (!C) return;
+  const tono = (f, out) => colorEn(t, f, out);
+  const brillante = (f, out) => { colorEn(t, f, out); return out.lerp(_blanco, 0.55).multiplyScalar(1.35); };
+  const halo = (f, out) => colorEn(t, f, out).multiplyScalar(1.7);
+  const grano = (f, out) => {                      // grano de grafito: cada anillo un poco más claro u oscuro
+    colorEn(t, f, out);
+    const n = Math.sin(f * C.L * 1900 + (t.semilla % 997)) * 43758.5453;
+    return out.multiplyScalar(0.84 + 0.24 * (n - Math.floor(n)));
+  };
+  for (const parte of t.partes) {
+    if (parte.tipo === 'tubo') escribirTubo(parte, C, t, SEG.tubo, 1, tono);
+    else if (parte.tipo === 'grafito') escribirTubo(parte, C, t, 6, 0.5, grano);
+    else if (parte.tipo === 'plumon') escribirCinta(parte, C, t, tono);
+    else if (parte.tipo === 'cinta') escribirCinta(parte, C, t, tono);
+    else if (parte.tipo === 'nucleo') escribirTubo(parte, C, t, SEG.nucleo, 0.4, brillante);
+    else if (parte.tipo === 'halo') escribirTubo(parte, C, t, SEG.halo, 3.4, halo);
+    else if (parte.tipo === 'polvo') escribirPolvo(parte, C, t, tono);
+  }
+  t.caja = (t.caja || new THREE.Box3()).makeEmpty();
+  for (const parte of t.partes) if (parte.geo && parte.geo.boundingBox) t.caja.union(parte.geo.boundingBox);
+}
+
+/* Copias de simetría: espejo en el plano x = 0 o giro alrededor del eje vertical */
+function copiasDe(t) {
+  if (t.sim === 'e') return [{ sx: 1, ry: 0 }, { sx: -1, ry: 0 }];
+  if (t.sim === 'r') { const k = t.nr || 6; return Array.from({ length: k }, (_, i) => ({ sx: 1, ry: (i / k) * Math.PI * 2 })); }
+  return [{ sx: 1, ry: 0 }];
+}
+function nuevoTrazo(o) {
+  const t = {
+    id: sigId++, pincel: o.pincel || 'tinta', color: o.color || '#ff8a3d', h0: o.h0 != null ? o.h0 : Math.random(),
+    tam: o.tam || 0.012, sim: o.sim || '', nr: o.nr || 6, n: (o.n || new THREE.Vector3(0, 0, 1)).clone().normalize(),
+    semilla: o.semilla != null ? o.semilla : (Math.random() * 4294967295) >>> 0, pts: o.pts || [], partes: [], obj: null, caja: null,
+  };
+  return t;
+}
+function montar(t) {
+  if (t.obj) return;
+  t.partes = PINCELES[t.pincel].partes.map((tipo) => ({ tipo, geo: null, cv: 0, ci: 0, mallas: [] }));
+  construir(t);
+  const raiz = new THREE.Group();
+  raiz.userData.trazo = t;
+  for (const c of copiasDe(t)) {
+    const g = new THREE.Group();
+    g.scale.x = c.sx; g.rotation.y = c.ry;
+    for (const parte of t.partes) {
+      const m = parte.tipo === 'polvo' ? new THREE.Points(parte.geo, MAT.polvo) : new THREE.Mesh(parte.geo, MAT[parte.tipo]);
+      m.castShadow = parte.tipo !== 'halo' && parte.tipo !== 'polvo';
+      if (parte.tipo === 'halo' || parte.tipo === 'polvo') m.renderOrder = 2;
+      m.userData.trazo = t;
+      parte.mallas.push(m);
+      g.add(m);
+    }
+    raiz.add(g);
+  }
+  t.obj = raiz;
+  capaTrazos.add(raiz);
+  if (t.pincel === 'polvo') cuentaPolvo++;
+  marcarSombras();
+}
+function desmontar(t) {
+  if (!t.obj) return;
+  capaTrazos.remove(t.obj);
+  for (const parte of t.partes) { if (parte.geo) parte.geo.dispose(); parte.geo = null; parte.mallas = []; }
+  t.partes = [];
+  t.obj = null;
+  if (t.pincel === 'polvo') cuentaPolvo = Math.max(0, cuentaPolvo - 1);
+  marcarSombras();
+}
+/* Pasa la geometría de un trazo terminado a memoria justa y estática */
+function compactar(t) {
+  for (const parte of t.partes) {
+    const g = parte.geo; if (!g) continue;
+    const nv = g.userData.total != null && !g.index ? g.userData.total : null;
+    const ng = new THREE.BufferGeometry();
+    let maxV = 0;
+    if (g.index) { const cnt = g.userData.total; const idx = g.index.array.slice(0, cnt); for (let i = 0; i < cnt; i++) if (idx[i] > maxV) maxV = idx[i]; ng.setIndex(new THREE.BufferAttribute(idx, 1)); maxV++; }
+    else maxV = nv;
+    for (const k in g.attributes) { const at = g.attributes[k]; ng.setAttribute(k, new THREE.BufferAttribute(at.array.slice(0, maxV * at.itemSize), at.itemSize)); }
+    ng.boundingSphere = g.boundingSphere.clone(); ng.boundingBox = g.boundingBox.clone();
+    ng.userData.total = g.userData.total;
+    ng.setDrawRange(0, g.userData.total);
+    g.dispose();
+    parte.geo = ng; parte.cv = 0; parte.ci = 0;
+    for (const m of parte.mallas) m.geometry = ng;
+  }
+}
+
+/* Cajas para encuadrar y para la cámara de sombras */
+function cajaMundo(t, out) {
+  out.makeEmpty();
+  if (!t.caja || t.caja.isEmpty()) return out;
+  const m = new THREE.Matrix4();
+  for (const c of copiasDe(t)) {
+    m.makeRotationY(c.ry).multiply(new THREE.Matrix4().makeScale(c.sx, 1, 1));
+    out.union(t.caja.clone().applyMatrix4(m));
+  }
+  return out;
+}
+function cajaDibujo() {
+  const total = new THREE.Box3(), tmp = new THREE.Box3();
+  for (const t of dibujo.trazos) if (t.obj) total.union(cajaMundo(t, tmp));
+  return total;
+}
+function ajustarSombras() {
+  const caja = cajaDibujo();
+  const c = new THREE.Vector3(0, 0.6, 0); let r = 2;
+  if (!caja.isEmpty()) { const e = caja.getBoundingSphere(new THREE.Sphere()); c.copy(e.center); r = Math.max(1, e.radius * 1.25 + 0.3); }
+  c.y = Math.max(c.y, 0);
+  luna.target.position.copy(c);
+  luna.position.copy(c).addScaledVector(DIR_LUNA, r * 2 + 4);
+  Object.assign(luna.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 0.1, far: r * 4 + 12 });
+  luna.shadow.camera.updateProjectionMatrix();
+  luna.target.updateMatrixWorld();
+  marcarSombras();
+}
+
+/* Animaciones con el rango de dibujo: el trazo se dibuja o se rebobina por su propio recorrido */
+let fichaAnim = 0;
+function fraccionDe(t) {
+  for (const parte of t.partes) if (parte.geo && parte.geo.userData.total) return clamp(parte.geo.drawRange.count / parte.geo.userData.total, 0, 1);
+  return 1;
+}
+function recorrer(t, desde, hasta, dur, retraso, fin) {
+  if (!t.obj) { if (fin) fin(); return; }
+  const ficha = t.ficha = ++fichaAnim;              // una animación nueva reemplaza a la anterior del mismo trazo
+  if (desde == null) desde = fraccionDe(t);
+  dur *= Math.max(0.25, Math.abs(hasta - desde));
+  let tt = -(retraso || 0);
+  const fijar = (f) => { for (const parte of t.partes) if (parte.geo) { const tot = parte.geo.userData.total || 0; let k = Math.round(tot * f); if (parte.geo.index) k -= k % 3; parte.geo.setDrawRange(0, k); } };
+  fijar(desde);
+  if (reducido) { fijar(hasta); if (fin) fin(); pedir(); return; }
+  tareas.add((dt) => {
+    if (t.ficha !== ficha) return false;
+    tt += dt;
+    if (tt < 0) return true;
+    const u = clamp(tt / dur, 0, 1), e = desde < hasta ? 1 - Math.pow(1 - u, 3) : u * u * (3 - 2 * u);
+    fijar(lerp(desde, hasta, e));
+    if (u >= 1) { if (fin) fin(); marcarSombras(); return false; }
+    return true;
+  });
+  pedir();
+}
+
+/* Empaquetado compacto: milímetros enteros, diferencias, base 64 de longitud variable */
+const ALF = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+const ALF_I = new Map([...ALF].map((ch, i) => [ch, i]));
+function vEnc(n, out) { n = n < 0 ? -n * 2 - 1 : n * 2; do { let b = n % 32; n = Math.floor(n / 32); if (n > 0) b += 32; out.push(ALF[b]); } while (n > 0); }
+function vDec(s, pos) { let r = 0, mul = 1, b; do { b = ALF_I.get(s[pos.i++]); if (b === undefined) throw new Error('dato dañado'); r += (b % 32) * mul; mul *= 32; } while (b >= 32); return r % 2 ? -(r + 1) / 2 : r / 2; }
+function simplificar(a, tol) {                   // Ramer-Douglas-Peucker en 3D, respetando la presión
+  const m = a.length >> 2; if (m < 3) return a.slice();
+  const keep = new Uint8Array(m); keep[0] = keep[m - 1] = 1;
+  const pila = [[0, m - 1]];
+  while (pila.length) {
+    const [i0, i1] = pila.pop();
+    let mx = -1, mi = -1;
+    const ax = a[i0 * 4], ay = a[i0 * 4 + 1], az = a[i0 * 4 + 2], bx = a[i1 * 4] - ax, by = a[i1 * 4 + 1] - ay, bz = a[i1 * 4 + 2] - az;
+    const bb = bx * bx + by * by + bz * bz || 1e-12;
+    for (let i = i0 + 1; i < i1; i++) {
+      const px = a[i * 4] - ax, py = a[i * 4 + 1] - ay, pz = a[i * 4 + 2] - az;
+      const u = clamp((px * bx + py * by + pz * bz) / bb, 0, 1);
+      let d = Math.hypot(px - bx * u, py - by * u, pz - bz * u);
+      const pp = lerp(a[i0 * 4 + 3], a[i1 * 4 + 3], u);
+      d = Math.max(d, Math.abs(a[i * 4 + 3] - pp) * tol * 12);
+      if (d > mx) { mx = d; mi = i; }
+    }
+    if (mx > tol) { keep[mi] = 1; pila.push([i0, mi], [mi, i1]); }
+  }
+  const out = [];
+  for (let i = 0; i < m; i++) if (keep[i]) out.push(a[i * 4], a[i * 4 + 1], a[i * 4 + 2], a[i * 4 + 3]);
+  return out;
+}
+function empacar(t) {
+  const a = simplificar(t.pts, 0.0005), out = [];
+  let px = 0, py = 0, pz = 0, pp = 0;
+  for (let i = 0; i < a.length; i += 4) {
+    const x = Math.round(a[i] * 2000), y = Math.round(a[i + 1] * 2000), z = Math.round(a[i + 2] * 2000), p = Math.round(clamp(a[i + 3], 0, 1) * 100);
+    vEnc(x - px, out); vEnc(y - py, out); vEnc(z - pz, out); vEnc(p - pp, out);
+    px = x; py = y; pz = z; pp = p;
+  }
+  return { p: t.pincel, c: t.color, h: +t.h0.toFixed(3), t: +t.tam.toFixed(5), s: t.sim, k: t.nr, e: t.semilla,
+    n: [+t.n.x.toFixed(4), +t.n.y.toFixed(4), +t.n.z.toFixed(4)], d: out.join('') };
+}
+function desempacar(o) {
+  const pts = [], pos = { i: 0 };
+  let x = 0, y = 0, z = 0, p = 0;
+  while (pos.i < o.d.length) { x += vDec(o.d, pos); y += vDec(o.d, pos); z += vDec(o.d, pos); p += vDec(o.d, pos); pts.push(x / 2000, y / 2000, z / 2000, p / 100); }
+  return nuevoTrazo({ pincel: PINCELES[o.p] ? o.p : 'tinta', color: o.c === 'arco' || /^#[0-9a-f]{6}$/i.test(o.c) ? o.c : '#f3efe6', h0: +o.h || 0,
+    tam: clamp(+o.t || 0.012, 0.001, 0.2), sim: o.s === 'e' || o.s === 'r' ? o.s : '', nr: clamp(+o.k || 6, 2, 24), semilla: +o.e >>> 0,
+    n: new THREE.Vector3(+o.n[0] || 0, +o.n[1] || 0, +o.n[2] || 1), pts });
+}
+
+
+/* ───────────── En vivo: el S Pen dibuja sobre tu espacio real; la cámara mide dónde están las superficies ───────────── */
+const herramienta = { pincel: 'tinta', color: '#ff8a3d', grosor: 1, modo: 'aire', distancia: 0.6 };
+const GROSORES = [{ n: 'Fino', r: 0.0028 }, { n: 'Medio', r: 0.0065 }, { n: 'Grueso', r: 0.015 }];
+const COLS = COLORES.filter((c) => ['sal', 'atardecer', 'oro', 'flamenco', 'laguna', 'lapis', 'arco'].includes(c.id));
+const historia = [];
+const LS_VIVO = 'taller-aire:en-vivo';
+let sesion = null, fuenteHit = null, superficie = null, trazoVivo = null, ptr = null, presion = 0.5, sucio = false, ultimoLapiz = -1e9;
+const ultimoPuntero = { x: 0, y: 0, p: 0.5 };
+const _pv = new THREE.Vector3(), _s = new THREE.Vector3(), _n = new THREE.Vector3(), _m = new THREE.Matrix4(), plano = new THREE.Plane(), rc = new THREE.Raycaster(), ndc = new THREE.Vector2();
+
+function avisar(texto, ms) {
+  const el = $('#aviso'); el.textContent = texto; el.classList.add('ver');
+  clearTimeout(avisar.t); avisar.t = setTimeout(() => el.classList.remove('ver'), ms || 1800);
+}
+
+/* Círculo de luz que marca la superficie que ve la cámara */
+function texturaCirculo() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.1, 'rgba(255,255,255,.9)'); g.addColorStop(0.16, 'rgba(255,255,255,0)');
+  g.addColorStop(0.62, 'rgba(255,255,255,0)'); g.addColorStop(0.8, 'rgba(255,255,255,.75)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const reticula = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.14).rotateX(-Math.PI / 2),
+  new THREE.MeshBasicMaterial({ map: texturaCirculo(), color: 0xffd2ad, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+reticula.matrixAutoUpdate = false; reticula.visible = false; reticula.renderOrder = 10;
+scene.add(reticula);
+
+/* Del toque en pantalla a un punto del espacio */
+function camaraActual() {
+  if (renderer.xr.isPresenting) { const c = renderer.xr.getCamera(); return c.cameras && c.cameras.length ? c.cameras[0] : c; }
+  return camera;
+}
+function puntoDesde(cx, cy, out) {
+  ndc.set((cx / window.innerWidth) * 2 - 1, -(cy / window.innerHeight) * 2 + 1);
+  rc.setFromCamera(ndc, camaraActual());
+  if (trazoVivo && trazoVivo.sobre) {
+    const h = rc.ray.intersectPlane(plano, out);
+    if (h && h.distanceTo(rc.ray.origin) < 10) return out.addScaledVector(plano.normal, trazoVivo.tam * 1.3);
+  }
+  return rc.ray.at(herramienta.distancia, out);
+}
+function presionDe(e) { return e.pointerType === 'pen' ? (e.pressure > 0 ? e.pressure : 0.05) : 0.55; }
+
+/* Trazar */
+const zona = $('#zona');
+function empezar(e) {
+  const sobre = herramienta.modo === 'superficie' && !!superficie;
+  if (herramienta.modo === 'superficie' && !superficie) avisar('Apunta el círculo a una superficie; mientras tanto dibujo en el aire', 2200);
+  if (sobre) plano.setFromNormalAndCoplanarPoint(superficie.n, superficie.p);
+  camaraActual().getWorldDirection(_n);
+  trazoVivo = nuevoTrazo({ pincel: herramienta.pincel, color: herramienta.color, tam: GROSORES[herramienta.grosor].r, n: sobre ? superficie.n : _n.clone().negate() });
+  trazoVivo.sobre = sobre;
+  presion = presionDe(e);
+  _s.set(NaN, 0, 0);
+  sumar(e.clientX, e.clientY, presion);
+}
+function sumar(cx, cy, p) {
+  if (!trazoVivo) return;
+  const h = puntoDesde(cx, cy, _pv);
+  if (Number.isNaN(_s.x)) _s.copy(h); else _s.lerp(h, 0.55);          // suaviza el temblor de la mano y del seguimiento
+  presion = presion * 0.55 + p * 0.45;
+  const a = trazoVivo.pts, m = a.length, paso = 0.0012 + trazoVivo.tam * 0.25;
+  if (m >= 4 && Math.hypot(a[m - 4] - _s.x, a[m - 3] - _s.y, a[m - 2] - _s.z) < paso) { a[m - 1] = presion; return; }
+  a.push(_s.x, _s.y, _s.z, presion);
+  if (!trazoVivo.obj && a.length >= 4) { dibujo.trazos.push(trazoVivo); montar(trazoVivo); }
+  sucio = true;
+}
+function terminar() {
+  const t = trazoVivo; trazoVivo = null; ptr = null;
+  if (!t) return;
+  if (!t.obj || t.pts.length < 8) { const k = dibujo.trazos.indexOf(t); if (k >= 0) dibujo.trazos.splice(k, 1); desmontar(t); return; }
+  construir(t); compactar(t);
+  historia.push(t);
+  guardarLocal();
+}
+zona.addEventListener('pointerdown', (e) => {
+  if (ptr !== null) return;
+  if (e.pointerType === 'pen') ultimoLapiz = performance.now();
+  else if (performance.now() - ultimoLapiz < 600) return;             // la palma mientras el lápiz está cerca
+  ptr = e.pointerId;
+  try { zona.setPointerCapture(e.pointerId); } catch (_) { }
+  Object.assign(ultimoPuntero, { x: e.clientX, y: e.clientY, p: presionDe(e) });
+  empezar(e);
+});
+zona.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'pen') ultimoLapiz = performance.now();
+  if (e.pointerId !== ptr) return;
+  const evs = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [];
+  for (const ce of (evs.length ? evs : [e])) sumar(ce.clientX, ce.clientY, presionDe(ce));
+  Object.assign(ultimoPuntero, { x: e.clientX, y: e.clientY, p: presionDe(e) });
+});
+const soltar = (e) => { if (e.pointerId === ptr) terminar(); };
+zona.addEventListener('pointerup', soltar);
+zona.addEventListener('pointercancel', soltar);
+$('#capa').addEventListener('beforexrselect', (e) => e.preventDefault());   // los toques son para dibujar, no para el visor
+
+/* Cada cuadro: si sigues tocando y mueves el teléfono, el trazo avanza; el círculo busca superficies */
+fijas.add((dt, t, frame) => {
+  if (trazoVivo && ptr !== null) sumar(ultimoPuntero.x, ultimoPuntero.y, ultimoPuntero.p);
+  if (sucio && trazoVivo && trazoVivo.obj) { construir(trazoVivo); sucio = false; }
+  if (frame && fuenteHit) {
+    const ref = renderer.xr.getReferenceSpace(), hits = frame.getHitTestResults(fuenteHit);
+    if (hits.length) {
+      const pose = hits[0].getPose(ref);
+      reticula.matrix.fromArray(pose.transform.matrix);
+      _m.fromArray(pose.transform.matrix);
+      superficie = { p: new THREE.Vector3().setFromMatrixPosition(_m), n: new THREE.Vector3().setFromMatrixColumn(_m, 1).normalize() };
+      reticula.visible = herramienta.modo === 'superficie';
+    } else { superficie = null; reticula.visible = false; }
+  }
+});
+
+/* Entrar y salir de tu espacio */
+async function revisarSoporte() {
+  let ok = false;
+  try { ok = !!(navigator.xr && await navigator.xr.isSessionSupported('immersive-ar')); } catch (_) { ok = false; }
+  const est = $('#estado-ar'), b = $('#b-entrar');
+  if (ok) { b.disabled = false; est.textContent = 'Listo: este teléfono tiene realidad aumentada.'; }
+  else {
+    b.disabled = true;
+    const android = /Android/i.test(navigator.userAgent), chrome = /Chrome\//.test(navigator.userAgent) && !/EdgA|SamsungBrowser|OPR/i.test(navigator.userAgent);
+    est.replaceChildren();
+    if (android && !chrome) {
+      est.append('Este navegador no tiene realidad aumentada. ');
+      const a = document.createElement('a'); a.href = 'intent://' + location.host + location.pathname + '#Intent;scheme=https;package=com.android.chrome;end';
+      a.textContent = 'Abrir en Chrome'; a.style.color = 'var(--acento)'; est.append(a);
+    } else est.textContent = android ? 'Falta «Google Play Services para RA» (ARCore) en el teléfono, o la cámara está bloqueada.' : 'Aquí no hay realidad aumentada: ábrela en tu Samsung con Chrome. Puedes probar sin cámara.';
+  }
+  TA.estado = 'listo'; TA.ar = ok;
+}
+async function entrar() {
+  $('#capa').hidden = false;
+  try {
+    const s = await navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['local'], optionalFeatures: ['hit-test', 'dom-overlay'], domOverlay: { root: $('#capa') } });
+    renderer.xr.setReferenceSpaceType('local');
+    await renderer.xr.setSession(s);
+    sesion = s; modoPrueba(false);
+    $('#portada').hidden = true;
+    try { const vista = await s.requestReferenceSpace('viewer'); fuenteHit = await s.requestHitTestSource({ space: vista }); } catch (_) { fuenteHit = null; }
+    s.addEventListener('end', () => { sesion = null; fuenteHit = null; superficie = null; reticula.visible = false; $('#capa').hidden = true; $('#portada').hidden = false; terminar(); ajustarTam(); });
+    avisar(dibujo.trazos.length ? 'Tu dibujo anterior apareció donde empezaste' : 'Toca la pantalla y mueve el teléfono para dibujar en el aire', 3200);
+  } catch (e) {
+    $('#capa').hidden = true;
+    $('#estado-ar').textContent = 'No se pudo abrir la cámara: ' + (e && e.message ? e.message : e);
+    anotarError('entrar: ' + (e && e.message));
+  }
+}
+function probarSinCamara() {
+  modoPrueba(true); $('#portada').hidden = true; $('#capa').hidden = false;
+  avisar('Modo de prueba: dibuja con el mouse o el lápiz', 2600);
+}
+$('#b-entrar').addEventListener('click', entrar);
+$('#b-prueba').addEventListener('click', probarSinCamara);
+$('#b-salir').addEventListener('click', () => { if (sesion) sesion.end(); else { modoPrueba(false); $('#capa').hidden = true; $('#portada').hidden = false; } });
+
+/* Herramientas */
+function pintarHerramientas() {
+  $('#m-aire').setAttribute('aria-pressed', String(herramienta.modo === 'aire'));
+  $('#m-superficie').setAttribute('aria-pressed', String(herramienta.modo === 'superficie'));
+  $('#distancia').hidden = herramienta.modo !== 'aire';
+  $('#t-pincel').textContent = PINCELES[herramienta.pincel].corto;
+  $('#t-grosor').textContent = GROSORES[herramienta.grosor].n;
+  $('#t-distancia').textContent = herramienta.distancia.toFixed(herramienta.distancia < 1 ? 2 : 1).replace('.', ',') + ' m';
+  for (const g of $$('#colores .gota')) g.setAttribute('aria-pressed', String(g.dataset.c === herramienta.color));
+  try { localStorage.setItem(LS_VIVO + ':pref', JSON.stringify(herramienta)); } catch (_) { }
+}
+for (const c of COLS) {
+  const g = document.createElement('button'); g.className = 'gota' + (c.hex ? '' : ' arco'); g.dataset.c = c.hex || 'arco';
+  g.style.setProperty('--c', c.hex || '#ffb27a'); g.setAttribute('aria-label', c.nombre);
+  g.addEventListener('click', () => { herramienta.color = c.hex || 'arco'; pintarHerramientas(); avisar(c.nombre, 900); });
+  $('#colores').append(g);
+}
+$('#m-aire').addEventListener('click', () => { herramienta.modo = 'aire'; reticula.visible = false; pintarHerramientas(); });
+$('#m-superficie').addEventListener('click', () => { herramienta.modo = 'superficie'; pintarHerramientas(); avisar('Apunta el círculo al piso, la mesa o un muro y dibuja', 2600); });
+$('#b-pincel').addEventListener('click', () => { const o = Object.keys(PINCELES); herramienta.pincel = o[(o.indexOf(herramienta.pincel) + 1) % o.length]; pintarHerramientas(); avisar(PINCELES[herramienta.pincel].nombre, 1000); });
+$('#b-grosor').addEventListener('click', () => { herramienta.grosor = (herramienta.grosor + 1) % GROSORES.length; pintarHerramientas(); });
+$('#r-distancia').addEventListener('input', (e) => { herramienta.distancia = clamp(+e.target.value / 100, 0.15, 3); pintarHerramientas(); });
+$('#b-deshacer').addEventListener('click', () => {
+  const t = historia.pop(); if (!t) { avisar('No hay trazos que deshacer', 1200); return; }
+  const k = dibujo.trazos.indexOf(t); if (k >= 0) dibujo.trazos.splice(k, 1);
+  recorrer(t, null, 0, 0.3, 0, () => desmontar(t));
+  guardarLocal();
+});
+let borrarArmado = 0;
+$('#b-borrar').addEventListener('click', () => {
+  if (performance.now() - borrarArmado > 2500) { borrarArmado = performance.now(); avisar('Toca otra vez para borrar todo', 2400); return; }
+  borrarArmado = 0;
+  for (const t of [...dibujo.trazos]) { recorrer(t, null, 0, 0.4, 0, () => desmontar(t)); }
+  dibujo.trazos = []; historia.length = 0; guardarLocal(); avisar('Dibujo borrado', 1400);
+});
+$('#b-guardar').addEventListener('click', () => {
+  if (!dibujo.trazos.length) { avisar('Aún no hay trazos', 1200); return; }
+  const datos = { v: 1, origen: 'Taller de Aire en vivo', creado: Date.now(), trazos: dibujo.trazos.map(empacar) };
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(datos)], { type: 'application/json' }));
+  a.download = 'Taller de Aire en vivo ' + new Date().toISOString().slice(0, 16).replace('T', ' ').replace(':', 'h') + '.json';
+  document.body.append(a); a.click(); a.remove();
+  avisar('Dibujo guardado en Descargas', 1800);
+});
+
+/* Memoria del teléfono: el dibujo vuelve a aparecer donde empiezas la próxima vez */
+let guardarT = 0;
+function guardarLocal() {
+  clearTimeout(guardarT);
+  guardarT = setTimeout(() => { try { localStorage.setItem(LS_VIVO, JSON.stringify(dibujo.trazos.map(empacar))); } catch (_) { } }, 600);
+}
+(function restaurar() {
+  try {
+    const p = JSON.parse(localStorage.getItem(LS_VIVO + ':pref') || 'null');
+    if (p) { if (PINCELES[p.pincel]) herramienta.pincel = p.pincel; if (p.color) herramienta.color = p.color; if (p.grosor >= 0 && p.grosor < 3) herramienta.grosor = p.grosor; if (p.modo === 'superficie') herramienta.modo = 'superficie'; if (p.distancia > 0.1 && p.distancia <= 3) herramienta.distancia = p.distancia; }
+    const lista = JSON.parse(localStorage.getItem(LS_VIVO) || '[]');
+    for (const o of lista) { const t = desempacar(o); dibujo.trazos.push(t); montar(t); compactar(t); historia.push(t); }
+  } catch (e) { anotarError('restaurar: ' + e.message); }
+  $('#r-distancia').value = String(Math.round(herramienta.distancia * 100));
+  pintarHerramientas();
+})();
+TA.api = {
+  info: () => ({ trazos: dibujo.trazos.length, ar: TA.ar, cuadros: TA.cuadros, errores: TA.errores }),
+  probar: probarSinCamara, herramienta,
+};
+revisarSoporte();
+
+</script>
+</body></html>

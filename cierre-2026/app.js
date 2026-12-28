@@ -79,6 +79,33 @@ const cc = $('#chispas'), cx = cc.getContext('2d'); let pol = [];
 const brillo = (() => { const c = el('canvas'); c.width = c.height = 32; const g = c.getContext('2d'), r = g.createRadialGradient(16, 16, 0, 16, 16, 16); r.addColorStop(0, 'rgba(255,250,225,1)'); r.addColorStop(.2, 'rgba(255,205,100,.85)'); r.addColorStop(1, 'rgba(255,150,30,0)'); g.fillStyle = r; g.fillRect(0, 0, 32, 32); return c; })();
 function chispear(x, y, n, f = 1) { if (quieto) return; for (let i = 0; i < n && pol.length < 260; i++) { const a = Math.random() * 6.283, v = (30 + Math.random() * 130) * f; pol.push({ x, y, u: Math.cos(a) * v, w: Math.sin(a) * v - 40 * f, t: 0, d: .7 + Math.random() * 1.2 * f, r: 2 + Math.random() * 5 }); } }
 
+/* ---------- petalos: caen detras de las fotos; el dedo y el scroll los empujan ---------- */
+const pc = $('#petalos'), px2 = pc.getContext('2d'), hojaP = new Image(); hojaP.src = 'img/petalo.webp';
+let pets = [], cuota = 0, sucioP = false;
+function petalo(delante, x, y, vx = 0, vy = 0) {
+  const z = Math.random();
+  pets.push({ x: x ?? Math.random() * innerWidth, y: y ?? -50, vx, vy, a: Math.random() * 6.28, va: (Math.random() - .5) * 1.4, f: Math.random() * 16, vf: 5 + Math.random() * 7, z, t: delante ? 34 + z * 26 : 26 + z * 24, w: Math.random() * 6.28, d: delante });
+}
+function pasoPetalos(t, dt, vel) {
+  if (quieto || !hojaP.naturalWidth) return;
+  const W = innerWidth, H = pc.clientHeight, q = hojaP.naturalHeight, cerca = t - dedo.t < 260;
+  if (sucioP) px2.clearRect(0, 0, W, H); sucioP = pets.length > 0;
+  if (!visorAbierto && pets.filter(p => !p.d).length < cuota && Math.random() < dt * 1.6) petalo(false);
+  pets = pets.filter(p => {
+    p.w += dt * (1 + p.z); p.vx += (Math.sin(p.w) * 26 - p.vx) * dt * 1.5; p.vy += (34 + p.z * 34 - p.vy) * dt * 1.7;
+    if (cerca) {
+      const dx = p.x - dedo.x, dy = p.y - dedo.y, d = Math.hypot(dx, dy);
+      if (d < 130 && d > 1) { const k = (1 - d / 130) * 2600 * dt; p.vx += dx / d * k; p.vy += dy / d * k; p.va += (Math.random() - .5) * 80 * dt; p.vf = Math.min(p.vf + 40 * dt, 26); }
+    }
+    p.vf += (7 - p.vf) * dt * .8; p.va *= 1 - dt * .6;
+    p.x += p.vx * dt; p.y += p.vy * dt - (p.d ? 0 : vel * dt * (.25 + p.z * .35)); p.a += p.va * dt + p.vx * .004 * dt; p.f += p.vf * dt;
+    if (p.y > H + 60 || p.y < -260 || p.x < -90 || p.x > W + 90) return false;
+    const g = p.d ? cx : px2, n = Math.floor(p.f) % 16;
+    g.save(); g.translate(p.x, p.y); g.rotate(p.a); g.globalAlpha = p.d ? 1 : .55 + p.z * .45; g.drawImage(hojaP, n * q, 0, q, q, -p.t / 2, -p.t / 2, p.t, p.t); g.restore();
+    return true;
+  });
+}
+
 /* ---------- girasoles: 55 vistas renderizadas; se elige la que mira hacia el dedo ---------- */
 const NX = 11, NY = 5, FW = 336, FH = 480, hoja = new Image(); hoja.src = 'img/girasol.webp';
 const flores = [];
@@ -112,7 +139,7 @@ void main(){vec2 px=gl_FragCoord.xy;vec2 q=px/R.y;vec2 d=vec2(0.);vec3 lz=vec3(0
   float en=exp(-abs(r-fr)*(13.-g.z*1.6))*exp(-g.z*1.05)*g.w*smoothstep(0.,.06,r);float w=sin((r-fr)*74.);
   d+=v/r*w*en*.017;vec3 ir=.5+.5*cos(6.2832*(r*1.7-g.z*.22+vec3(.02,.30,.62)));lz+=(ir*vec3(1.1,.85,.95)+vec3(.35,.2,.02))*pow(max(w,0.),3.)*en*.75;}
  float ra=R.x/R.y;vec2 uv=vec2((q.x-ra*.5)/ia/1.07+.5,q.y/1.07+.035-S*.025);uv+=d;
- float br=smoothstep(.34,0.,uv.y);uv.x+=sin(T*.7+uv.y*9.+uv.x*4.)*.0016*br;uv=clamp(uv,.001,.999);
+ float br=smoothstep(.34,0.,uv.y);uv.x+=sin(T*.7+uv.y*9.+uv.x*4.)*.0016*br;uv.x=1.-abs(mod(uv.x,2.)-1.);uv=clamp(uv,.001,.999);
  float na=smoothstep(.02,.5,P),ao=smoothstep(.5,.95,P);
  vec3 c=mix(mix(texture2D(A,uv).rgb,texture2D(B,uv).rgb,na),texture2D(C,uv).rgb,ao);
  float cielo=smoothstep(.34,.5,uv.y);
@@ -139,6 +166,7 @@ function iniciarAgua() {
 function medir() {
   lienzo.width = Math.round(lienzo.clientWidth * escala); lienzo.height = Math.round(lienzo.clientHeight * escala); if (gl) gl.viewport(0, 0, lienzo.width, lienzo.height);
   const s = Math.min(devicePixelRatio || 1, 2); cc.width = cc.clientWidth * s; cc.height = cc.clientHeight * s; cx.setTransform(s, 0, 0, s, 0, 0);
+  const s2 = Math.min(s, 1.5); pc.width = pc.clientWidth * s2; pc.height = pc.clientHeight * s2; px2.setTransform(s2, 0, 0, s2, 0, 0);
 }
 const arr = new Float32Array(32);
 function agua(t) {
@@ -152,26 +180,35 @@ function mirarScroll() {
   luz.pd = suave(.04, .9, luz.s); let d = .56;
   for (const [z, v] of zonas) { const b = z.getBoundingClientRect(), c = suave(-innerHeight * .15, innerHeight * .3, Math.min(m - b.top, b.bottom - m) + innerHeight * .12); d += (v - .56) * c; }
   luz.dd = limitar(d, .3, 1.05);
+  if (!document.body.classList.contains('cerrado')) cuota = (d > .9 ? 11 : 5) * (innerWidth < 700 ? 1 : 1.8);
 }
 
 /* ---------- ciclo ---------- */
-let ta = performance.now(), lentos = 0, cuadros = 0, ys = 0;
+let par = false, mitad = false, ta = performance.now(), lentos = 0, cuadros = 0, ys = 0;
 function ciclo(t) {
   requestAnimationFrame(ciclo); const dt = Math.min((t - ta) / 1000, .034), real = t - ta; ta = t; if (document.hidden) return;
-  cuadros++; if (real > 27) lentos++; if (cuadros === 90) { if (lentos > 40 && escala > .6) { escala *= .75; medir(); } cuadros = lentos = 0; }
+  cuadros++; par = !par; if (real > 21) lentos++; if (cuadros === 60) { if (lentos > 24) { if (escala > .7) { escala *= .75; medir(); } else mitad = true; } cuadros = lentos = 0; }
   mirarScroll(); const k = 1 - Math.pow(.02, dt); luz.p += ((luz.pd || 0) - luz.p) * k; luz.dim += (luz.dd - luz.dim) * k;
   const vel = limitar((scrollY - ys) / Math.max(dt, .008), -3000, 3000); ys = scrollY;
-  if (!quieto && Math.abs(vel) > 500) for (const f of fotosVer) if (f !== actual) f.empuje({ rz: vel * .0011 * f.lado, y: vel * .012, rx: -vel * .0035 });
-  if (!visorAbierto) agua(t); for (const r of resortes) r.paso(dt);
+  if (!quieto && Math.abs(vel) > 500) for (const f of fotosVer) if (f !== actual) f.empuje({ rz: vel * .066 * f.lado * dt, y: vel * .72 * dt, rx: -vel * .21 * dt });
+  if (!visorAbierto && !(mitad && par)) agua(t); for (const r of resortes) r.paso(dt);
   for (const f of flores) if (f.ver && !visorAbierto) pintarFlor(f, t, dt);
   if (visorAbierto) pasoVisor(dt);
-  if (pol.length || cc._sucio) { cx.clearRect(0, 0, cc.clientWidth, cc.clientHeight); cx.globalCompositeOperation = 'lighter'; pol = pol.filter(p => (p.t += dt) < p.d); for (const p of pol) { p.w += 70 * dt; p.u *= .985; p.w *= .985; p.x += p.u * dt; p.y += p.w * dt; const v = 1 - p.t / p.d, r = p.r * (.6 + v); cx.globalAlpha = v * (.65 + .35 * Math.sin(p.t * 22 + p.r)); cx.drawImage(brillo, p.x - r, p.y - r, r * 2, r * 2); } cc._sucio = pol.length > 0; }
+  const delante = pets.some(p => p.d) || cc._sucio; if (delante) cx.clearRect(0, 0, cc.clientWidth, cc.clientHeight);
+  cx.globalCompositeOperation = 'source-over'; pasoPetalos(t, dt, vel); cc._sucio = pol.length > 0 || pets.some(p => p.d);
+  if (pol.length) { cx.globalCompositeOperation = 'lighter'; pol = pol.filter(p => (p.t += dt) < p.d); for (const p of pol) { p.w += 70 * dt; p.u *= .985; p.w *= .985; p.x += p.u * dt; p.y += p.w * dt; const v = 1 - p.t / p.d, r = p.r * (.6 + v); cx.globalAlpha = v * (.65 + .35 * Math.sin(p.t * 22 + p.r)); cx.drawImage(brillo, p.x - r, p.y - r, r * 2, r * 2); } cx.globalAlpha = 1; }
 }
 
 /* ---------- textos (modo edición: ?editar antes del #) ---------- */
 let D, cambios = {}; const CLAVE = 'cierre2026.textos';
 const texto = k => cambios[k] ?? D.textos[k] ?? '';
-function poner(n, k) { n.dataset.k = k; n.textContent = texto(k); if (editar) { n.setAttribute('contenteditable', 'plaintext-only'); if (n.contentEditable !== 'plaintext-only') n.contentEditable = 'true'; n.addEventListener('input', () => { const v = n.innerText.trim(); if (v === D.textos[k]) delete cambios[k]; else cambios[k] = v; try { localStorage.setItem(CLAVE, JSON.stringify(cambios)); } catch (_) { } }); } return n; }
+function poner(n, k) {
+  n.dataset.k = k; n.textContent = texto(k);
+  if (!editar && (k.endsWith('.corta') || k === 'campo')) {
+    n.textContent = '';
+    texto(k).split(/\s+/).forEach((w, i) => { const s = el('span', 'pal'); s.textContent = w; s.style.setProperty('--i', i); n.append(s, ' '); });
+  }
+  if (editar) { n.setAttribute('contenteditable', 'plaintext-only'); if (n.contentEditable !== 'plaintext-only') n.contentEditable = 'true'; n.addEventListener('input', () => { const v = n.innerText.trim(); if (v === D.textos[k]) delete cambios[k]; else cambios[k] = v; try { localStorage.setItem(CLAVE, JSON.stringify(cambios)); } catch (_) { } }); } return n; }
 function barraEdicion() {
   document.body.classList.add('editando'); const b = el('div'); b.id = 'barra'; const c = el('button', 'si', 'Copiar mis cambios'), r = el('button', '', 'Deshacer todo'); b.append(c, r); document.body.append(b);
   c.onclick = async () => { const ks = Object.keys(cambios); if (!ks.length) return avisar('Todavía no cambias ningún texto.'); const t = 'Cambios de textos:\n' + ks.map(k => `[${k}] ${cambios[k]}`).join('\n'); try { await navigator.clipboard.writeText(t); avisar('Copiado. Pégalo en el chat del proyecto.'); } catch (_) { const a = el('textarea'); a.value = t; document.body.append(a); a.select(); document.execCommand('copy'); a.remove(); avisar('Copiado. Pégalo en el chat del proyecto.'); } };
@@ -181,7 +218,7 @@ function barraEdicion() {
 /* ---------- armar el camino ---------- */
 const fotosVer = new Set(), orden = [];
 const veFoto = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { cargar(e.target); veFoto.unobserve(e.target); } }), { rootMargin: '1200px 0px' });
-const veMom = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting && e.intersectionRatio > .12) e.target.classList.add('ver'); const r = $('.foto', e.target)?._r; if (r) e.isIntersecting ? fotosVer.add(r) : fotosVer.delete(r); }), { threshold: [0, .15] });
+const veMom = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting && (e.intersectionRatio > .12 || e.intersectionRect.height > innerHeight * .4)) e.target.classList.add('ver'); const r = $('.foto', e.target)?._r; if (r) e.isIntersecting ? fotosVer.add(r) : fotosVer.delete(r); }), { threshold: [0, .15] });
 async function cargar(im, vez = 0) { try { im.src = await fotoUrl(im.dataset.id); await im.decode().catch(() => { }); im.classList.add('lista'); } catch (e) { if (vez < 3) setTimeout(() => cargar(im, vez + 1), 1500 * (vez + 1)); } }
 const viva = n => { n.classList.add('vivo'); n._r = new Resorte(n); return n; };
 function marco(f, i) {
@@ -198,25 +235,57 @@ function armar() {
     if (mi === D.meses.length - 2) {
       const c = el('section', 'campo'), j = el('div', 'fijo'); j.append(viva(poner(el('p'), 'campo')));
       girasol(j, 'left:27%;bottom:15svh;width:25%;filter:blur(1.6px) brightness(.72)', { q: .5, lento: 1.8 }); girasol(j, 'left:57%;bottom:17svh;width:22%;filter:blur(2px) brightness(.68)', { q: .5, lento: 2.2 });
-      girasol(j, 'left:-13%;bottom:-3svh;width:54%', { lento: 1.2 }); girasol(j, 'right:-12%;bottom:-5svh;width:58%', { lento: 1.4 }); girasol(j, 'left:21%;bottom:-13svh;width:62%'); c.append(j); C.append(c); zonas.push([c, 1]);
+      girasol(j, 'left:-13%;bottom:-3svh;width:54%', { lento: 1.2 }); girasol(j, 'right:-12%;bottom:-5svh;width:58%', { lento: 1.4 }); girasol(j, 'left:21%;bottom:-13svh;width:62%'); c.append(j); C.append(c); veMom.observe(c); zonas.push([c, 1]);
     }
   });
   const f = D.mejor, h = el('section', 'mejor'), l = viva(el('div', 'lado')); l.append(el('p', 'fecha', f.fecha), poner(el('p', 'corta'), f.n + '.corta')); h.append(marco(f, i), l); C.append(h); veMom.observe(h); zonas.push([h, .75]);
   const z = el('section', 'cierre'), b = el('button', 'sobre'), im = el('img'), ca = el('div', 'carta'); im.src = 'img/sobre.jpg'; im.loading = 'lazy'; im.alt = 'Un sobre con sello de lacre rojo, entre girasoles'; b.append(im); poner(ca, 'carta'); z.append(viva(poner(el('p'), 'sobre')), b, ca); C.append(z);
-  const abrirCarta = () => { if (z.classList.contains('abierta')) return; z.style.setProperty('--alto', ca.offsetHeight + innerHeight * .3 + 'px'); z.classList.add('abierta'); const r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height * .57; chispear(x, y, 130, 3.2); gota(x, y, 1.4); anillo(x, y, 2); setTimeout(() => { chispear(innerWidth * .25, innerHeight * .3, 60, 2.4); gota(innerWidth * .25, innerHeight * .3, 1); }, 500); setTimeout(() => { chispear(innerWidth * .78, innerHeight * .24, 60, 2.4); gota(innerWidth * .78, innerHeight * .24, 1); }, 850); };
-  b.onclick = abrirCarta; if (editar) z.classList.add('abierta');
+  const NA = 18, cuadros3d = [], c3 = el('canvas'); c3.width = 720; c3.height = 960; b.append(c3); const g3 = c3.getContext('2d');
+  new IntersectionObserver((es, o) => {
+    if (!es[0].isIntersecting) return; o.disconnect();
+    for (let k = 0; k < NA; k++) { const m = new Image(); m.src = `img/ap/${String(k).padStart(2, '0')}.webp`; m.decode().then(() => { cuadros3d[k] = m; }).catch(() => { }); }
+  }, { rootMargin: '1800px' }).observe(b);
+  const cuadro = u => {
+    const f = limitar(u, 0, 1) * (NA - 1), k = Math.min(Math.floor(f), NA - 2), m = limitar((f - k - .5) * 2.2 + .5, 0, 1); if (!cuadros3d[k] || !cuadros3d[k + 1]) return;
+    g3.globalAlpha = 1; g3.drawImage(cuadros3d[k], 0, 0, 720, 960); if (m > .02) { g3.globalAlpha = m; g3.drawImage(cuadros3d[k + 1], 0, 0, 720, 960); }
+  };
+  const lluvia = () => { for (let k = 0; k < 30; k++) setTimeout(() => petalo(true, Math.random() * innerWidth, -40, (Math.random() - .5) * 80, 40 + Math.random() * 90), k * 85); };
+  const abrirCarta = () => {
+    if (z.classList.contains('abriendo')) return; z.classList.add('abriendo');
+    const q = b.getBoundingClientRect(), x = q.left + q.width * .505, y = q.top + q.height * .575, alto0 = b.offsetTop + b.offsetHeight * .165;
+    chispear(x, y, 90, 2.4); gota(x, y, 1.4); anillo(x, y, 1.6); if (navigator.vibrate) navigator.vibrate(18);
+    ca.style.top = alto0 + 'px';
+    const listo = !quieto && cuadros3d.filter(Boolean).length === NA, dura = 2900, t0 = performance.now(); let fin = false;
+    const sacar = () => {
+      if (fin) return; fin = true;
+      z.style.setProperty('--alto', alto0 + ca.offsetHeight + innerHeight * .22 + 'px'); z.classList.add('abierta'); lluvia();
+      chispear(innerWidth * .25, innerHeight * .3, 50, 2.2); setTimeout(() => chispear(innerWidth * .78, innerHeight * .24, 50, 2.2), 350);
+      setTimeout(() => { const top = z.getBoundingClientRect().top + alto0; scrollBy({ top: top - Math.max(24, (innerHeight - ca.offsetHeight) / 2), behavior: quieto ? 'auto' : 'smooth' }); }, 500);
+    };
+    if (!listo) return sacar();
+    cuadro(0); c3.classList.add('ver');
+    const paso = () => { const u = (performance.now() - t0 - 180) / dura; cuadro(u); if (u >= .97) sacar(); if (u < 1) requestAnimationFrame(paso); }; paso();
+  };
+  b.onclick = abrirCarta; if (editar) { z.classList.add('abriendo', 'abierta'); ca.style.top = '16svh'; z.style.setProperty('--alto', '150svh'); }
 }
 
 /* ---------- visor ---------- */
 const visor = $('#visor'), vF = $('#vFoto'); let visorAbierto = false, vi = 0, foco; const V = {}, W = {}, X = {};
 function reposo() { Object.assign(W, { x: 0, y: 0, z: 1, r: 0, rx: 0, ry: 0 }); }
 function mostrar(i, desde = 0) {
+  vF.style.transform = 'none';
   vi = (i + orden.length) % orden.length; const f = orden[vi]; reposo(); Object.assign(V, W, { x: desde, z: desde ? 1 : .8 }); Object.assign(X, { x: 0, y: 0, z: 0, r: 0, rx: 0, ry: 0 });
   vF.removeAttribute('src'); const mio = vi; const po = (id, fin) => fotoUrl(id).then(u => { if (vi === mio && visorAbierto && (fin || !vF.dataset.fin || vF.dataset.fin != mio)) { vF.src = u; if (fin) vF.dataset.fin = mio; } }).catch(() => { }); vF.dataset.fin = ''; po(f.chica); po(f.grande, 1);
   vF.width = f.w; vF.height = f.h; vF.style.aspectRatio = f.w + '/' + f.h; vF.style.width = 'auto'; vF.style.height = 'auto'; vF.alt = texto(f.n + '.corta'); $('#vFecha').textContent = f.fecha;
   const vl = $('#vLargo'), n = vl.cloneNode(false); vl.replaceWith(n); poner(n, f.n + '.larga'); fotoUrl(orden[(vi + 1) % orden.length].grande).catch(() => { });
 }
-function abrirVisor(i) { if (visorAbierto) return; foco = document.activeElement; visorAbierto = true; visor.hidden = false; document.body.classList.add('viendo'); document.documentElement.style.overflow = 'hidden'; history.pushState({ visor: 1 }, ''); mostrar(i); $('#vCerrar').focus({ preventScroll: true }); }
+function desdeMiniatura(i) {
+  const m = $$('.foto')[i]; if (!m || quieto) return;
+  const a = m.getBoundingClientRect(), b = vF.getBoundingClientRect(); if (!b.width) return;
+  Object.assign(V, { x: a.left + a.width / 2 - (b.left + b.width / 2), y: a.top + a.height / 2 - (b.top + b.height / 2), z: Math.max(a.width / b.width, a.height / b.height), r: m._r ? m._r.v.rz : 0 });
+  X.ry = 90;
+}
+function abrirVisor(i) { if (visorAbierto) return; foco = document.activeElement; visorAbierto = true; visor.hidden = false; document.body.classList.add('viendo'); document.documentElement.style.overflow = 'hidden'; history.pushState({ visor: 1 }, ''); mostrar(i); desdeMiniatura(i); $('#vCerrar').focus({ preventScroll: true }); }
 function cerrarVisor(atras) { if (!visorAbierto) return; visorAbierto = false; visor.hidden = true; document.body.classList.remove('viendo'); document.documentElement.style.overflow = ''; if (!atras) history.back(); foco && foco.focus({ preventScroll: true }); }
 addEventListener('popstate', () => cerrarVisor(true)); $('#vCerrar').onclick = () => cerrarVisor();
 addEventListener('keydown', e => { if (!visorAbierto || e.target.isContentEditable) return; if (e.key === 'Escape') cerrarVisor(); if (e.key === 'ArrowRight') mostrar(vi + 1, 260); if (e.key === 'ArrowLeft') mostrar(vi - 1, -260); if (e.key === 'Tab') { e.preventDefault(); $('#vCerrar').focus(); } });

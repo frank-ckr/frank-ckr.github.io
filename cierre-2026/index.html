@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="theme-color" content="#060d24">
+<meta name="color-scheme" content="dark">
+<title>Cierre 2026</title>
+<meta name="description" content="Ábrelo con calma y con volumen.">
+<meta property="og:title" content="Cierre 2026">
+<meta property="og:description" content="Ábrelo con calma y con volumen.">
+<meta property="og:image" content="https://frank-ckr.github.io/cierre-2026/img/portada.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="img/icono.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500;1,600&family=Jost:wght@400;500&display=swap">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body class="cerrado">
+<div id="fondo" aria-hidden="true"><canvas id="agua"></canvas></div>
+<main id="camino"></main>
+<div id="ondas" aria-hidden="true"></div>
+<canvas id="chispas" aria-hidden="true"></canvas>
+
+<aside id="musica" hidden>
+  <div class="disco"><div id="yt"></div></div>
+  <div class="mandos"><button id="mMover" aria-label="Mover la música">Música</button><button id="mPausa">Pausar</button></div>
+</aside>
+
+<div id="visor" role="dialog" aria-modal="true" aria-label="Foto ampliada" hidden>
+  <div class="lienzo"><img id="vFoto" alt="" draggable="false"></div>
+  <div class="vTexto"><p id="vFecha"></p><p id="vLargo"></p></div>
+  <button id="vCerrar" aria-label="Cerrar la foto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+</div>
+<div id="aviso" role="status"></div>
+<script src="app.js"></script>
+</body>
+</html>

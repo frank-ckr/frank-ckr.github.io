@@ -132,3 +132,6 @@ body.cerrado #musica{opacity:0;pointer-events:none}
 .campo .fijo{overflow:visible;clip-path:inset(0 -100vw)}
 .sobre{-webkit-mask:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);mask:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent)}
 }
+
+.corta.larguita{font-size:clamp(18px,4.9vw,27px);line-height:1.16}
+.mejor .corta.larguita{font-size:clamp(21px,5.8vw,30px)}

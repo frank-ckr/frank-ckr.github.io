@@ -203,10 +203,10 @@ function ciclo(t) {
 let D, cambios = {}; const CLAVE = 'cierre2026.textos';
 const texto = k => cambios[k] ?? D.textos[k] ?? '';
 function poner(n, k) {
-  n.dataset.k = k; n.textContent = texto(k);
+  n.dataset.k = k; n.textContent = texto(k); if (k.endsWith('.corta')) n.classList.toggle('larguita', texto(k).length > 44);
   if (!editar && (k.endsWith('.corta') || k === 'campo')) {
     n.textContent = '';
-    texto(k).split(/\s+/).forEach((w, i) => { const s = el('span', 'pal'); s.textContent = w; s.style.setProperty('--i', i); n.append(s, ' '); });
+    const ps = texto(k).split(/\s+/).filter(Boolean), pasoP = Math.min(1, 9 / ps.length); ps.forEach((w, i) => { const s = el('span', 'pal'); s.textContent = w; s.style.setProperty('--i', (i * pasoP).toFixed(2)); n.append(s, ' '); });
   }
   if (editar) { n.setAttribute('contenteditable', 'plaintext-only'); if (n.contentEditable !== 'plaintext-only') n.contentEditable = 'true'; n.addEventListener('input', () => { const v = n.innerText.trim(); if (v === D.textos[k]) delete cambios[k]; else cambios[k] = v; try { localStorage.setItem(CLAVE, JSON.stringify(cambios)); } catch (_) { } }); } return n; }
 function barraEdicion() {
@@ -328,7 +328,7 @@ async function inicio() {
     llave = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
     D = JSON.parse(new TextDecoder().decode(await abrir('f/indice.bin')));
   } catch (e) { s.textContent = navigator.onLine === false ? 'No hay conexión. Prueba de nuevo en un momento.' : 'Este enlace está incompleto. Pídeme el enlace completo y ábrelo otra vez.'; b.remove(); return; }
-  if (editar) { try { cambios = JSON.parse(localStorage.getItem(CLAVE) || '{}'); } catch (_) { } }
+  if (editar) { try { cambios = JSON.parse(localStorage.getItem(CLAVE) || '{}'); const pelar = s => (s || '').normalize('NFD').replace(/[^a-zA-Z0-9]/g, '').toLowerCase(); /* lo ya publicado deja de contar como cambio */ Object.keys(cambios).forEach(k => { if (k in D.textos && pelar(cambios[k]) === pelar(D.textos[k])) delete cambios[k]; }); } catch (_) { } }
   poner(s, 'bajada'); D.meses[0].fotos.slice(0, 2).forEach(f => fotoUrl(f.chica).catch(() => { }));
   prepararMusica(); b.disabled = false; b.textContent = 'Toca y suena';
   let hecho = false; const entrar = () => { if (hecho) return; hecho = true; sonar(); armar(); document.body.classList.remove('cerrado'); const r = b.getBoundingClientRect(); chispear(r.left + r.width / 2, r.top, 70, 2.4); b.textContent = 'Baja despacio'; setTimeout(() => scrollTo({ top: innerHeight * .92, behavior: quieto ? 'auto' : 'smooth' }), 900); b.onclick = () => scrollTo({ top: innerHeight * .92, behavior: 'smooth' }); };

@@ -15,7 +15,7 @@ function avisar(t) { const a = $('#aviso'); a.textContent = t; a.classList.add('
 /* ---------- sello ---------- */
 let llave;
 async function abrir(ruta) {
-  const r = await fetch(ruta); if (!r.ok) throw new Error(ruta + ' ' + r.status);
+  const r = await fetch(ruta, ruta.includes('indice') ? { cache: 'no-cache' } : {}); if (!r.ok) throw new Error(ruta + ' ' + r.status);
   const b = new Uint8Array(await r.arrayBuffer());
   return crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.subarray(0, 12) }, llave, b.subarray(12));
 }

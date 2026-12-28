@@ -240,11 +240,11 @@ function armar() {
   });
   const f = D.mejor, h = el('section', 'mejor'), l = viva(el('div', 'lado')); l.append(el('p', 'fecha', f.fecha), poner(el('p', 'corta'), f.n + '.corta')); h.append(marco(f, i), l); C.append(h); veMom.observe(h); zonas.push([h, .75]);
   const z = el('section', 'cierre'), b = el('button', 'sobre'), im = el('img'), ca = el('div', 'carta'); im.src = 'img/sobre.jpg'; im.loading = 'lazy'; im.alt = 'Un sobre con sello de lacre rojo, entre girasoles'; b.append(im); poner(ca, 'carta'); z.append(viva(poner(el('p'), 'sobre')), b, ca); C.append(z);
-  const NA = 18, cuadros3d = [], c3 = el('canvas'); c3.width = 720; c3.height = 960; b.append(c3); const g3 = c3.getContext('2d');
+  const NA = 35, cuadros3d = [], c3 = el('canvas'); c3.width = 720; c3.height = 960; b.append(c3); const g3 = c3.getContext('2d');
   new IntersectionObserver((es, o) => {
     if (!es[0].isIntersecting) return; o.disconnect();
-    for (let k = 0; k < NA; k++) { const m = new Image(); m.src = `img/ap/${String(k).padStart(2, '0')}.webp`; m.decode().then(() => { cuadros3d[k] = m; }).catch(() => { }); }
-  }, { rootMargin: '1800px' }).observe(b);
+    for (let k = 0; k < NA; k++) { const m = new Image(); m.src = `img/ap/${String(k).padStart(2, '0')}.webp?v=3`; m.decode().then(() => { cuadros3d[k] = m; }).catch(() => { }); }
+  }, { rootMargin: '4500px' }).observe(b);
   const cuadro = u => {
     const f = limitar(u, 0, 1) * (NA - 1), k = Math.min(Math.floor(f), NA - 2), m = limitar((f - k - .5) * 2.2 + .5, 0, 1); if (!cuadros3d[k] || !cuadros3d[k + 1]) return;
     g3.globalAlpha = 1; g3.drawImage(cuadros3d[k], 0, 0, 720, 960); if (m > .02) { g3.globalAlpha = m; g3.drawImage(cuadros3d[k + 1], 0, 0, 720, 960); }
